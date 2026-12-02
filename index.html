@@ -119,6 +119,21 @@
   </div>
 
   <script>
+    // Допоміжна функція для перетворення посилань GitHub (blob/...?raw=true) на прямі raw.githubusercontent.com
+    function normalizeGitHubImageUrl(url) {
+      if (!url || typeof url !== 'string') return url;
+      
+      const githubBlobRegex = /^https?:\/\/github\.com\/([^\/]+)\/([^\/]+)\/blob\/([^\/]+)\/(.+?)(\?.*)?$/;
+      const match = url.match(githubBlobRegex);
+      
+      if (match) {
+        const [, owner, repo, branch, filePath] = match;
+        return `https://raw.githubusercontent.com/${owner}/${repo}/refs/heads/${branch}/${filePath}`;
+      }
+      
+      return url;
+    }
+
     // Допоміжна функція для отримання правильно скомпільованого embed URL для YouTube
     function getYouTubeEmbedUrl(url) {
       if (!url) return '';
@@ -208,9 +223,10 @@
             if (block.src && block.src.includes('placehold.co')) {
               return '';
             }
+            const cleanSrc = normalizeGitHubImageUrl(block.src);
             return `
               <div class="my-6">
-                <img src="${block.src}" alt="${block.alt || ''}" onclick="openModal('${block.src}', '${(block.caption || block.alt || '').replace(/'/g, "\\'")}')" class="w-full h-auto rounded-xl border border-slate-200 object-cover shadow-sm cursor-pointer transition-transform hover:scale-[1.01]" title="Натисніть для збільшення">
+                <img src="${cleanSrc}" alt="${block.alt || ''}" onclick="openModal('${cleanSrc}', '${(block.caption || block.alt || '').replace(/'/g, "\\'")}')" class="w-full h-auto rounded-xl border border-slate-200 object-cover shadow-sm cursor-pointer transition-transform hover:scale-[1.01]" title="Натисніть для збільшення">
                 <p class="text-xs text-center text-slate-500 mt-2">${block.caption || ''}</p>
               </div>`;
 
