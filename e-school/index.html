@@ -253,6 +253,39 @@
       contentEl.classList.add(currentFontSizeClass);
     }
 
+    // Функція для перевірки та перетворення GitHub посилань на прямі посилання raw.githubusercontent.com
+    function normalizeGitHubImageUrl(url) {
+      if (!url || typeof url !== 'string') return url;
+      
+      const githubBlobRegex = /^https?:\/\/github\.com\/([^\/]+)\/([^\/]+)\/blob\/([^\/]+)\/(.+?)(\?raw=true)?$/i;
+      const match = url.trim().match(githubBlobRegex);
+      
+      if (match) {
+        const [, owner, repo, branch, filePath] = match;
+        return `https://raw.githubusercontent.com/${owner}/${repo}/refs/heads/${branch}/${filePath}`;
+      }
+      
+      return url;
+    }
+
+    // Рекурсивне очищення/оновлення всіх посилань на зображення у завантаженому JSON
+    function sanitizeLessonData(data) {
+      if (Array.isArray(data)) {
+        return data.map(item => sanitizeLessonData(item));
+      } else if (data !== null && typeof data === 'object') {
+        const updatedObj = {};
+        for (const [key, value] of Object.entries(data)) {
+          if (key === 'src' && typeof value === 'string') {
+            updatedObj[key] = normalizeGitHubImageUrl(value);
+          } else {
+            updatedObj[key] = sanitizeLessonData(value);
+          }
+        }
+        return updatedObj;
+      }
+      return data;
+    }
+
     // Функція для отримання ID відео з різних форматів посилань YouTube
     function getYouTubeEmbedUrl(url) {
       if (!url) return null;
@@ -269,7 +302,10 @@
       try {
         const response = await fetch(jsonUrl);
         if (!response.ok) throw new Error(`Не вдалося знайти урок за кодом: ${lessonId}`);
-        const lesson = await response.json();
+        const rawLesson = await response.json();
+        
+        // Перевіряємо та оновлюємо всі посилання на зображення у JSON
+        const lesson = sanitizeLessonData(rawLesson);
 
         // 1. Header Rendering
         document.getElementById('header-tag').innerText = lesson.meta.topicTag || lesson.meta.subject || 'Урок';
@@ -396,15 +432,17 @@
               </div>`;
           }
 
-          case 'image':
-            if (block.src && block.src.includes('placehold.co')) {
+          case 'image': {
+            const imageSrc = normalizeGitHubImageUrl(block.src);
+            if (imageSrc && imageSrc.includes('placehold.co')) {
               return '';
             }
             return `
               <div class="my-6 sm:my-8 text-center bg-purple-50 p-3 sm:p-4 rounded-3xl border-4 border-purple-200 shadow-pop-sm">
-                <img src="${block.src}" alt="${block.alt || ''}" onclick="openModal('${block.src}', '${(block.caption || block.alt || '').replace(/'/g, "\\'")}')" class="w-full h-auto rounded-2xl border-2 border-white object-cover shadow-sm mx-auto max-h-[380px] sm:max-h-[480px] cursor-pointer transition-transform hover:scale-[1.01]" title="🔍 Натисни, щоб збільшити!">
+                <img src="${imageSrc}" alt="${block.alt || ''}" onclick="openModal('${imageSrc}', '${(block.caption || block.alt || '').replace(/'/g, "\\'")}')" class="w-full h-auto rounded-2xl border-2 border-white object-cover shadow-sm mx-auto max-h-[380px] sm:max-h-[480px] cursor-pointer transition-transform hover:scale-[1.01]" title="🔍 Натисни, щоб збільшити!">
                 ${block.caption ? `<p class="text-xs sm:text-sm font-bold text-purple-900 mt-2 sm:mt-3 bg-white py-1 sm:py-1.5 px-3 sm:px-4 rounded-full inline-block border border-purple-200 shadow-sm">🖼️ ${block.caption}</p>` : ''}
               </div>`;
+          }
 
           case 'callout':
             return `
@@ -551,7 +589,7 @@
       const modalImg = document.getElementById('modal-img');
       const modalCaption = document.getElementById('modal-caption');
 
-      modalImg.src = src;
+      modalImg.src = normalizeGitHubImageUrl(src);
       if (caption) {
         modalCaption.innerText = '🖼️ ' + caption;
         modalCaption.classList.remove('hidden');
